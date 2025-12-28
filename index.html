@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小小銀河數學家 V3: 流暢體驗版</title>
+    <style>
+        /* --- 全局基礎設定 --- */
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            background-color: #000;
+            color: white;
+            overflow: hidden; /* 防止捲動 */
+            touch-action: manipulation; /* 優化觸控 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative; width: 100vw; height: 100vh;
+            background: #000; overflow: hidden; perspective: 1000px;
+        }
+
+        /* --- 動態背景層 --- */
+        #bg-layer {
+            position: absolute; width: 100%; height: 100%; z-index: 0;
+            transition: background 1s ease;
+        }
+        /* 各等級背景色 */
+        .bg-lvl-0 { background: radial-gradient(circle at bottom, #2b32b2, #1488cc, #000); }
+        .bg-lvl-1 { background: radial-gradient(circle, #000428, #004e92); }
+        .bg-lvl-2 { background: radial-gradient(circle, #485563, #29323c); }
+        .bg-lvl-3 { background: radial-gradient(circle, #1a2a6c, #b21f1f, #fdbb2d); }
+        .bg-lvl-4 { background: radial-gradient(circle, #000000, #434343); }
+        .bg-lvl-5 { background: radial-gradient(circle, #16222A, #3A6073); }
+        .bg-lvl-6 { background: radial-gradient(circle, #3a1c71, #d76d77, #ffaf7b); }
+        .bg-lvl-7 { background: radial-gradient(circle, #0f0c29, #302b63, #24243e); }
+        .bg-lvl-8 { background: radial-gradient(circle, #000000 0%, #222 100%); }
+        .bg-lvl-9 { background: radial-gradient(circle, #fff 0%, #f1c40f 20%, #000 100%); }
+
+        .star {
+            position: absolute; background: white; border-radius: 50%;
+            animation: twinkle 4s infinite ease-in-out;
+        }
+        @keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; transform: scale(1.5); } }
+
+        /* --- HUD (抬頭顯示器) --- */
+        #cockpit-hud {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 100;
+            pointer-events: none;
+        }
+        .hud-panel {
+            position: absolute; top: 15px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid #00d2ff; border-radius: 12px;
+            padding: 8px 12px; display: flex; align-items: center; gap: 8px;
+            backdrop-filter: blur(5px); pointer-events: auto;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .hud-left { left: 15px; border-color: #f1c40f; color: #f1c40f; }
+        .hud-right { right: 15px; border-color: #00d2ff; color: #00d2ff; }
+        
+        /* 任務進度面板 (數數用) */
+        .hud-center {
+            left: 50%; transform: translateX(-50%); top: 15px;
+            border-color: #00ff88; color: #fff;
+            font-size: 1.4rem; font-weight: bold;
+            display: none; /* 預設隱藏 */
+            padding: 10px 20px;
+            background: rgba(0, 50, 0, 0.8);
+        }
+        
+        .icon-large { font-size: 1.4rem; }
+        .stat-val { font-size: 1.3rem; font-weight: bold; font-family: monospace; }
+        
+        /* 氧氣條 */
+        .oxygen-container { display: flex; gap: 4px; }
+        .oxy-bottle {
+            width: 14px; height: 30px; border: 2px solid #fff; border-radius: 4px;
+            background: #222; position: relative; overflow: hidden;
+        }
+        .oxy-bottle::before { content: ''; position: absolute; top: -2px; left: 3px; width: 4px; height: 2px; background: #fff; }
+        .oxy-fill {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to top, #00d2ff, #3a7bd5); transition: height 0.2s;
+        }
+
+        /* --- 首頁場景 --- */
+        #scene-home {
+            position: absolute; width: 100%; height: 100%; z-index: 10;
+            display: flex; flex-direction: column; 
+            justify-content: space-between; align-items: center;
+            padding: 70px 0 20px 0; box-sizing: border-box;
+        }
+        .ship-stage {
+            position: relative; width: 200px; height: 200px;
+            display: flex; align-items: center; justify-content: center; flex-grow: 1;
+        }
+        .ship-aura {
+            position: absolute; width: 100%; height: 100%; border-radius: 50%;
+            border: 2px dashed rgba(255,255,255,0.15); animation: spin 30s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        #ship-emoji {
+            font-size: 7rem; z-index: 2;
+            filter: drop-shadow(0 0 20px rgba(0,210,255,0.5));
+            animation: floatShip 4s ease-in-out infinite;
+        }
+        @keyframes floatShip { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-15px);} }
+
+        .bottom-panel {
+            width: 90%; max-width: 360px;
+            background: rgba(20, 20, 20, 0.8);
+            padding: 15px; border-radius: 20px; border: 1px solid #444;
+            backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 10px;
+        }
+        .level-info { text-align: center; }
+        #lvl-title { color: #00d2ff; font-size: 1.2rem; font-weight: bold; }
+        #wpn-name { color: #888; font-size: 0.9rem; margin-left: 5px; }
+        
+        .controls { display: flex; flex-direction: column; gap: 10px; margin-top: 5px; }
+        .btn-main {
+            border: none; color: white; padding: 12px; font-size: 1.3rem; font-weight: bold;
+            border-radius: 10px; cursor: pointer; position: relative;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+        .btn-main:active { transform: translateY(4px); box-shadow: none; }
+        .btn-main:disabled { filter: grayscale(1); opacity: 0.5; cursor: not-allowed; }
+        .btn-launch { background: linear-gradient(135deg, #00d2ff, #3a7bd5); }
+        .btn-grind { background: linear-gradient(135deg, #f12711, #f5af19); display: none; }
+        .btn-boss { background: linear-gradient(135deg, #8E2DE2, #4A00E0); display: none; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%{transform:scale(1);} 50%{transform:scale(1.03);} }
+
+        /* --- 太空場景 (收集任務) --- */
+        #scene-space { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; display: none; }
+        .debris-field { width: 100%; height: 100%; position: relative; }
+        .debris-item {
+            position: absolute; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; filter: drop-shadow(0 0 8px rgba(255,255,255,0.8));
+            animation: drift 5s infinite ease-in-out alternate;
+            width: 90px; height: 90px; font-size: 4rem; /* 放大給小朋友點 */
+            user-select: none;
+            transition: opacity 0.5s; /* 用於自動消失 */
+        }
+        .debris-item:active { transform: scale(1.3); }
+        @keyframes drift { from {transform: translateY(0) rotate(0deg);} to {transform: translateY(-20px) rotate(10deg);} }
+        
+        /* 錯誤點擊的搖晃動畫 */
+        @keyframes shakeItem { 0%{transform:translateX(0);} 25%{transform:translateX(-10px);} 75%{transform:translateX(10px);} 100%{transform:translateX(0);} }
+        .shake-anim { animation: shakeItem 0.4s !important; }
+
+        /* 任務開始提示 */
+        #mission-toast {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95); padding: 30px; border-radius: 20px; width: 80%;
+            border: 4px solid #00ff88; text-align: center; z-index: 200;
+            display: none; animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+        }
+        #mission-toast h2 { margin: 0 0 15px 0; color: #00ff88; font-size: 2rem; }
+        #mission-toast p { font-size: 1.5rem; margin: 5px 0; color: #ddd; }
+        .toast-large { font-size: 4rem; margin: 10px 0; display: block; }
+        @keyframes popIn { 0%{transform:translate(-50%,-50%) scale(0);} 100%{transform:translate(-50%,-50%) scale(1);} }
+
+        .btn-emergency {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            padding: 15px 40px; border-radius: 50px; background: #e74c3c; border: 4px solid white;
+            color: white; font-size: 1.5rem; font-weight: bold; box-shadow: 0 0 20px rgba(255,0,0,0.6);
+            z-index: 50; cursor: pointer; display: none; 
+            animation: pulse 1s infinite;
+        }
+
+        /* --- 數學挑戰視窗 (加法) --- */
+        #math-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 300;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .math-box {
+            background: #222; border: 4px solid #f1c40f; border-radius: 25px;
+            padding: 20px; width: 90%; max-width: 450px; text-align: center;
+            box-shadow: 0 0 30px rgba(241, 196, 15, 0.3);
+        }
+        .math-title { color: #f1c40f; font-size: 2rem; margin-bottom: 20px; font-weight: bold; }
+        .math-visual { 
+            display: flex; align-items: center; justify-content: center; gap: 5px; 
+            background: #333; padding: 25px 15px; border-radius: 20px; margin-bottom: 30px;
+            font-size: 2.8rem; flex-wrap: wrap; min-height: 80px;
+        }
+        .math-operator { color: #fff; font-weight: bold; margin: 0 10px; font-family: monospace; }
+        .math-options { display: flex; justify-content: center; gap: 20px; }
+        .btn-math {
+            background: #444; color: white; border: 3px solid #888;
+            font-size: 2.5rem; width: 80px; height: 80px; border-radius: 50%;
+            cursor: pointer; transition: all 0.1s; font-weight: bold;
+        }
+        .btn-math:active { transform: scale(0.9); background: #666; }
+        .btn-math.correct { background: #27ae60; border-color: #2ecc71; transform: scale(1.1); }
+        .btn-math.wrong { background: #c0392b; border-color: #e74c3c; animation: shake 0.5s; }
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-5px);} 75% {transform: translateX(5px);} 100% {transform: translateX(0);} }
+
+        /* --- 戰鬥場景 (獎勵畫面) --- */
+        #scene-combat {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 80;
+            background: rgba(0,0,0,0.9); display: none; overflow: hidden;
+        }
+        #combat-area { position: relative; width: 100%; height: 100%; }
+        #enemy-unit {
+            position: absolute; top: 25%; left: 50%; transform: translateX(-50%);
+            font-size: 8rem; cursor: pointer; transition: left 0.3s, top 0.3s;
+            filter: drop-shadow(0 0 20px red); z-index: 90;
+        }
+        
+        .combat-ui { position: absolute; top: 80px; width: 100%; text-align: center; pointer-events: none; z-index: 95; }
+        .combat-title { color: #ff3838; margin: 0; font-size: 1.8rem; text-shadow: 0 0 10px red; font-weight: bold; }
+        .enemy-hp-bar {
+            width: 60%; max-width: 300px; height: 25px; background: #333; margin: 15px auto; 
+            border: 3px solid white; border-radius: 15px; overflow: hidden; box-shadow: 0 0 10px red;
+        }
+        .enemy-hp-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #ff0000, #ff5555); transition: width 0.2s; }
+
+        #player-turret {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            font-size: 5rem; z-index: 95; transition: transform 0.1s;
+        }
+        .player-laser {
+            position: absolute; width: 8px; background: #00ff88; transform-origin: bottom center; z-index: 91;
+            box-shadow: 0 0 15px #00ff88; border-radius: 4px; opacity: 0.9;
+        }
+
+        /* --- 通用彈窗 --- */
+        #modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 200;
+            display: none; align-items: center; justify-content: center;
+        }
+        .modal-box {
+            background: #1a1a1a; border: 3px solid #00d2ff; border-radius: 25px;
+            padding: 30px; width: 85%; max-width: 400px; text-align: center;
+        }
+        .modal-title { font-size: 2rem; margin-bottom: 10px; font-weight: bold; }
+        .modal-msg { color: #ccc; margin-bottom: 25px; font-size: 1.2rem; line-height: 1.6; }
+        .btn-restart { background: #27ae60; color: white; padding: 12px 35px; border: none; border-radius: 10px; font-size: 1.4rem; cursor: pointer; font-weight: bold; }
+        
+        /* 收集特效 */
+        .particle { 
+            position: absolute; pointer-events: none; z-index: 150; font-size: 3rem; 
+            animation: flyToHud 0.6s forwards ease-in; color: gold; text-shadow: 0 0 10px gold;
+        }
+        @keyframes flyToHud { to { top: 30px; left: 50%; transform: scale(0.2); opacity: 0; } }
+
+        /* 彩帶特效 */
+        .confetti {
+            position: absolute; width: 12px; height: 12px; z-index: 300; pointer-events: none;
+            animation: fall linear forwards;
+        }
+        @keyframes fall { to { transform: translateY(100vh) rotate(360deg); opacity: 0; } }
+
+        /* Boss 臉部 */
+        .boss-smiling {
+            width: 180px; height: 180px; background: black; border-radius: 50%;
+            position: relative; box-shadow: 0 0 60px #800080; cursor: pointer;
+        }
+        .boss-face { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+        .eye { position: absolute; top: 30%; width: 30px; height: 30px; background: yellow; border-radius: 50%; box-shadow: 0 0 10px yellow; }
+        .eye.l { left: 25%; } .eye.r { right: 25%; }
+        .mouth { position: absolute; bottom: 20%; left: 50%; transform: translateX(-50%); width: 80px; height: 40px; border-bottom: 6px solid yellow; border-radius: 50%; }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="bg-layer" class="bg-lvl-0"></div>
+
+    <!-- HUD 介面 -->
+    <div id="cockpit-hud">
+        <div class="hud-panel hud-left">
+            <span class="icon-large">🚀</span> <span class="stat-val" id="lvl-display">1</span>
+        </div>
+        <!-- 中央任務進度面板 (僅太空模式顯示) -->
+        <div class="hud-panel hud-center" id="mission-hud">
+            目標: <span id="mission-icon">🔋</span> <span class="stat-val" id="mission-count">0/5</span>
+        </div>
+        <div class="hud-panel hud-right">
+            <span class="icon-large">🧴</span>
+            <div class="oxygen-container">
+                <div class="oxy-bottle"><div class="oxy-fill" id="oxy-1"></div></div>
+                <div class="oxy-bottle"><div class="oxy-fill" id="oxy-2"></div></div>
+                <div class="oxy-bottle"><div class="oxy-fill" id="oxy-3"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 場景 1: 首頁 (基地) -->
+    <div id="scene-home">
+        <div class="ship-stage">
+            <div class="ship-aura"></div>
+            <div id="ship-emoji">🏚️</div>
+        </div>
+        <div class="bottom-panel">
+            <div class="level-info">
+                <span id="lvl-title">Lv.1 破舊太空梭</span>
+                <span id="wpn-name">(武器: 扳手)</span>
+            </div>
+            <div class="controls">
+                <!-- 主要操作按鈕 -->
+                <button class="btn-main btn-launch" id="btn-launch" onclick="game.launch()">🚀 升空收集材料</button>
+                <button class="btn-main btn-grind" id="btn-grind" onclick="game.startMathUpgrade()">⚙️ 學習並升級</button>
+                <button class="btn-main btn-boss" id="btn-boss" onclick="game.startBoss()">💀 決戰黑洞</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 場景 2: 太空 (數數任務) -->
+    <div id="scene-space">
+        <!-- 任務提示彈窗 -->
+        <div id="mission-toast">
+            <h2>新任務！</h2>
+            <p>請幫忙找出 <span id="toast-num" style="color:#00ff88; font-weight:bold; font-size: 2rem;">5</span> 個</p>
+            <span id="toast-icon" class="toast-large">🔋</span>
+            <p>不要點錯囉！</p>
+        </div>
+        <div class="debris-field" id="debris-field"></div>
+        <button class="btn-emergency" id="btn-return" onclick="game.returnHome(true)">🏠 任務完成！回基地</button>
+    </div>
+
+    <!-- 場景 3: 數學挑戰 (加法升級) -->
+    <div id="math-modal">
+        <div class="math-box">
+            <div class="math-title">升級挑戰：加一加</div>
+            <!-- 動態生成：圖示 + 圖示 = ? -->
+            <div class="math-visual" id="math-visual-area"></div>
+            <!-- 動態生成三個答案按鈕 -->
+            <div class="math-options" id="math-options-area"></div>
+        </div>
+    </div>
+
+    <!-- 場景 4: 戰鬥 (獎勵展示) -->
+    <div id="scene-combat">
+        <div id="combat-area">
+            <div class="combat-ui">
+                <div class="combat-title">⚠️ 發現敵人！</div>
+                <div class="enemy-hp-bar"><div class="enemy-hp-fill" id="enemy-hp"></div></div>
+            </div>
+            <div id="enemy-unit" onclick="game.hitEnemy()">👾</div>
+            <div id="combat-effects"></div>
+            <div id="player-turret">🔫</div>
+            <!-- 核彈按鈕 (Boss戰用) -->
+            <button id="nuke-btn" onclick="game.fireNuke()" style="display:none; position:absolute; bottom:120px; left:50%; transform:translateX(-50%); font-size:4rem; border-radius:50%; background:red; border:4px solid yellow; padding:15px; z-index:99; box-shadow: 0 0 30px red;">☢️</button>
+        </div>
+    </div>
+    
+    <!-- 核彈閃光與彈窗 -->
+    <div id="nuke-flash" style="position:fixed;width:100vw;height:100vh;top:0;left:0;background:white;z-index:999;display:none;"></div>
+    <div id="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-title" id="m-title">標題</div>
+            <div class="modal-msg" id="m-msg">內容</div>
+            <button class="btn-restart" id="m-btn" onclick="game.closeModal()">確定</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * 小小銀河數學家
+ * 專為 5 歲兒童設計：
+ * 1. 數數任務：按等級增加目標 (5, 10, 15...)
+ * 2. 視覺化加法：圖片算式代替純數字
+ */
+
+// --- 音效系統 (使用瀏覽器原生 AudioContext，無需外部檔案) ---
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.enabled = false;
+    }
+
+    init() {
+        if (!this.enabled) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.enabled = true;
+        }
+    }
+
+    // 播放頻率音
+    playTone(freq, type, duration, vol=0.1) {
+        if (!this.enabled) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    }
+
+    playCollect() { // 收集成功 (叮咚)
+        this.playTone(880, 'sine', 0.1, 0.1); 
+        setTimeout(() => this.playTone(1760, 'sine', 0.2, 0.1), 50); 
+    }
+    
+    playWrong() { // 收集錯誤 (低沉的啵)
+        this.playTone(150, 'sawtooth', 0.3, 0.2); 
+    } 
+    
+    playLaser() { // 發射雷射 (咻)
+        if (!this.enabled) return;
+        const osc = this.ctx.createOscillator(); const gain = this.ctx.createGain();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(800, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.2);
+        gain.gain.setValueAtTime(0.05, this.ctx.currentTime); gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.2);
+        osc.connect(gain); gain.connect(this.ctx.destination); osc.start(); osc.stop(this.ctx.currentTime + 0.2);
+    }
+    
+    playWin() { // 勝利/升級音樂 (Do-Mi-So-Do)
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((f, i) => { setTimeout(() => this.playTone(f, 'triangle', 0.3, 0.1), i * 150); });
+    }
+}
+
+const sfx = new SoundManager();
+
+// --- 遊戲資料 ---
+const DATA = [
+    { name: "破舊太空梭", ship: "🏚️", wpn: "扳手", wIcon: "🔧", drops: ["🔋","🔧","⚙️","🔩","🧱"], alien: "變異太空蟲", aIcon: "🐛" },
+    { name: "拼裝穿梭機", ship: "🚤", wpn: "信號槍", wIcon: "🔫", drops: ["📡","💿","📟","💾","🔭"], alien: "獨眼蝙蝠", aIcon: "🦇" },
+    { name: "資源探測船", ship: "🛸", wpn: "雷射槍", wIcon: "🖊️", drops: ["💎","🏺","⛏️","📜","💠"], alien: "史萊姆怪", aIcon: "🦠" },
+    { name: "武裝護衛艦", ship: "🚀", wpn: "機關砲", wIcon: "💥", drops: ["🛡️","⚔️","🧨","💣","🔥"], alien: "鐵皮機器人", aIcon: "🤖" },
+    { name: "行星巡洋艦", ship: "⛴️", wpn: "追蹤導彈", wIcon: "🚀", drops: ["🌍","🌕","🌋","🌵","🏝️"], alien: "幽靈戰艦", aIcon: "👻" },
+    { name: "恆星驅逐艦", ship: "🛥️", wpn: "電漿砲", wIcon: "⚡", drops: ["☀️","⭐","🌟","⚛️","🔥"], alien: "熔岩巨人", aIcon: "🗿" },
+    { name: "虛空太空站", ship: "💠", wpn: "反物質砲", wIcon: "⚫", drops: ["🌌","🌀","👾","🧬","🔮"], alien: "暗影刺客", aIcon: "🥷" },
+    { name: "毀滅死星", ship: "🌑", wpn: "毀滅光束", wIcon: "🔴", drops: ["🕳️","💀","🕷️","🕸️","🥀"], alien: "觸手怪", aIcon: "🦑" },
+    { name: "光之翼", ship: "🕊️", wpn: "神聖光束", wIcon: "✨", drops: ["🌈","🦄","🎵","💖","👑"], alien: "惡魔領主", aIcon: "👹" },
+    { name: "宇宙霸主", ship: "👑", wpn: "終極核彈", wIcon: "☢️", drops: ["🌌"], alien: "黑洞怪", aIcon: "" }
+];
+
+class Game {
+    constructor() {
+        this.resetState();
+        this.createStars();
+        this.updateUI();
+        this.renderHome();
+
+        // 氧氣倒數計時器
+        setInterval(() => {
+            if(this.inSpace) {
+                // 氧氣消耗速度減慢，讓小朋友有時間找
+                this.oxy -= 0.4; 
+                if(this.oxy <= 0) { this.oxy = 0; this.failMission(); }
+                this.updateUI();
+            }
+        }, 100);
+    }
+
+    resetState() {
+        this.lvl = 0;
+        this.missionReady = false; // 紀錄是否已完成收集，準備好升級
+        this.maxOxy = 300; this.oxy = 300; 
+        
+        // 任務狀態
+        this.currentMissionTarget = ""; 
+        this.currentMissionCount = 0;
+        this.currentMissionGoal = 0;
+
+        this.inSpace = false;
+        this.autoRefreshId = null; // 自動刷新ID
+        
+        // UI 初始化
+        document.getElementById('nuke-btn').style.display = 'none';
+        document.getElementById('scene-combat').style.display = 'none';
+        document.getElementById('scene-space').style.display = 'none';
+        document.getElementById('scene-home').style.display = 'flex';
+        document.getElementById('mission-hud').style.display = 'none';
+    }
+
+    // 產生背景星星
+    createStars() {
+        const bg = document.getElementById('bg-layer');
+        bg.innerHTML = '';
+        for(let i=0; i<40; i++) {
+            let s = document.createElement('div'); s.className = 'star';
+            s.style.left = Math.random()*100+'%'; s.style.top = Math.random()*100+'%';
+            s.style.width = Math.random()*3+1+'px'; s.style.height = s.style.width;
+            s.style.animationDelay = Math.random()*2+'s'; bg.appendChild(s);
+        }
+    }
+
+    // 更新介面按鈕與狀態條
+    updateUI() {
+        document.getElementById('lvl-display').innerText = this.lvl + 1;
+        
+        const setFill = (id, val) => {
+            let h = val >= 100 ? 100 : (val <= 0 ? 0 : val);
+            document.getElementById(id).style.height = h + '%';
+        }
+        setFill('oxy-1', this.oxy); setFill('oxy-2', this.oxy-100); setFill('oxy-3', this.oxy-200);
+
+        const btnSpace = document.getElementById('btn-launch');
+        const btnGrind = document.getElementById('btn-grind');
+        
+        // 氧氣沒了不能飛
+        if (this.oxy <= 0) { btnSpace.disabled = true; btnSpace.innerText = "氧氣耗盡"; } 
+        else { btnSpace.disabled = false; btnSpace.innerText = "🚀 升空收集材料"; }
+        
+        // 根據任務狀態切換按鈕
+        if (this.missionReady) {
+            btnSpace.style.display = 'none';
+            btnGrind.style.display = 'block';
+        } else {
+            btnSpace.style.display = 'block';
+            btnGrind.style.display = 'none';
+        }
+        
+        // Boss 關卡邏輯
+        if (this.lvl >= 9) {
+            document.getElementById('btn-boss').style.display = 'block';
+            btnGrind.style.display = 'none';
+            btnSpace.style.display = 'none';
+        }
+    }
+
+    renderHome() {
+        const d = DATA[this.lvl];
+        document.getElementById('bg-layer').className = `bg-lvl-${this.lvl}`;
+        document.getElementById('lvl-title').innerText = `Lv.${this.lvl+1} ${d.name}`;
+        document.getElementById('ship-emoji').innerText = d.ship;
+        document.getElementById('wpn-name').innerText = `(${d.wpn})`;
+    }
+
+    // ==========================================
+    // 階段一：太空收集 (數數任務)
+    // ==========================================
+
+    launch() { 
+        sfx.init(); // 確保音效引擎啟動
+        sfx.playLaser();
+        if(this.oxy <= 0) return; 
+        
+        this.inSpace = true; 
+        
+        // 設定本關任務目標
+        // 公式：第1關5個, 第2關10個... (lvl從0開始, 所以 (lvl+1)*5)
+        this.currentMissionGoal = (this.lvl + 1) * 5;
+        this.currentMissionCount = 0;
+        // 選第一個掉落物當作任務目標
+        this.currentMissionTarget = DATA[this.lvl].drops[0]; 
+
+        // 切換場景
+        document.getElementById('scene-home').style.display = 'none'; 
+        document.getElementById('scene-space').style.display = 'block'; 
+        document.getElementById('mission-hud').style.display = 'flex';
+        document.getElementById('btn-return').style.display = 'none';
+        
+        this.updateMissionHUD();
+        this.showMissionToast();
+        
+        this.spawnDebrisLoop(); 
+        
+        // 啟動自動換貨機制：防止畫面卡住沒東西點
+        this.startAutoRefresh();
+    }
+    
+    // 自動換貨：每1.5秒移除一個非目標，補一個新的
+    startAutoRefresh() {
+        if(this.autoRefreshId) clearInterval(this.autoRefreshId);
+        this.autoRefreshId = setInterval(() => {
+            if(!this.inSpace) return;
+            
+            // 找出所有目前的物品
+            const items = document.querySelectorAll('.debris-item');
+            
+            // 策略：優先移除垃圾，如果没有垃圾則不動作（保留目標給小朋友點）
+            // 除非畫面太滿，才隨機移除
+            let trashItems = [];
+            items.forEach(el => { if(el.dataset.type === 'trash') trashItems.push(el); });
+
+            let itemToRemove = null;
+            if (trashItems.length > 0) {
+                // 隨機選一個垃圾移除
+                itemToRemove = trashItems[Math.floor(Math.random() * trashItems.length)];
+            } else if (items.length >= 15) {
+                // 如果畫面滿了且都是寶物（不太可能），就隨機移除一個
+                itemToRemove = items[Math.floor(Math.random() * items.length)];
+            }
+
+            if (itemToRemove) {
+                // 淡出效果
+                itemToRemove.style.opacity = '0';
+                setTimeout(() => {
+                    itemToRemove.remove();
+                    this.createOneDebris(); // 補貨
+                }, 500);
+            } else if (items.length < 10) {
+                // 畫面太少東西，直接補
+                this.createOneDebris();
+            }
+
+        }, 1500); // 1.5秒檢查一次
+    }
+    
+    stopAutoRefresh() {
+        if(this.autoRefreshId) {
+            clearInterval(this.autoRefreshId);
+            this.autoRefreshId = null;
+        }
+    }
+
+    updateMissionHUD() {
+        document.getElementById('mission-icon').innerText = this.currentMissionTarget;
+        document.getElementById('mission-count').innerText = `${this.currentMissionCount}/${this.currentMissionGoal}`;
+        
+        // 變色提示
+        const countEl = document.getElementById('mission-count');
+        if(this.currentMissionCount >= this.currentMissionGoal) {
+            countEl.style.color = "#00ff88"; // 綠色完成
+        } else {
+            countEl.style.color = "white";
+        }
+    }
+
+    showMissionToast() {
+        const t = document.getElementById('mission-toast');
+        document.getElementById('toast-num').innerText = this.currentMissionGoal;
+        document.getElementById('toast-icon').innerText = this.currentMissionTarget;
+        t.style.display = 'block';
+        // 3秒後自動消失
+        setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
+    spawnDebrisLoop() {
+        if(!this.inSpace) return;
+        const c = document.getElementById('debris-field'); c.innerHTML = '';
+        // 初始數量隨等級增加：10 + 等級
+        const count = 10 + this.lvl; 
+        for(let i=0; i<count; i++) this.createOneDebris();
+    }
+
+    createOneDebris() {
+        if(!this.inSpace) return;
+        const d = DATA[this.lvl];
+        const el = document.createElement('div'); el.className = 'debris-item';
+        
+        // --- 智慧生成邏輯 ---
+        // 1. 檢查目前畫面上還有沒有目標
+        const targetsOnScreen = document.querySelectorAll('.debris-item[data-type="target"]').length;
+        
+        let isTarget = false;
+        if (targetsOnScreen === 0) {
+            // 如果畫面上一個目標都沒有，強制生成目標 (保底機制)
+            isTarget = true;
+        } else {
+            // 否則 50% 機率
+            isTarget = Math.random() < 0.5;
+        }
+        
+        // 如果任務已經滿了，就不再產生目標物品，避免混淆
+        if (this.currentMissionCount >= this.currentMissionGoal) {
+            isTarget = false; 
+        }
+
+        if (isTarget) {
+            el.innerText = this.currentMissionTarget;
+            el.dataset.type = 'target';
+        } else {
+            // 選一個非目標的物品
+            let otherDrops = d.drops.filter(x => x !== this.currentMissionTarget);
+            el.innerText = otherDrops[Math.floor(Math.random()*otherDrops.length)];
+            el.dataset.type = 'trash';
+        }
+
+        // 隨機位置與動畫延遲
+        el.style.left = Math.random()*80+10+'%'; 
+        el.style.top = Math.random()*60+15+'%';
+        // 隨機速度，讓畫面更生動
+        el.style.animationDuration = (3 + Math.random() * 4) + 's';
+        
+        el.onmousedown = (e) => this.collect(e, el); 
+        el.ontouchstart = (e) => this.collect(e, el);
+        
+        document.getElementById('debris-field').appendChild(el);
+    }
+
+    collect(e, el) {
+        e.stopPropagation(); e.preventDefault();
+        
+        if (el.dataset.type === 'target') {
+            // --- 點對了 ---
+            sfx.playCollect();
+            
+            // 粒子特效
+            let rect = el.getBoundingClientRect(); 
+            this.spawnParticle(rect.left, rect.top, el.innerText);
+            
+            this.currentMissionCount++;
+            // 限制計數不超過目標
+            if (this.currentMissionCount > this.currentMissionGoal) this.currentMissionCount = this.currentMissionGoal;
+
+            this.updateMissionHUD();
+            el.remove(); 
+            
+            // 檢查是否完成
+            if (this.currentMissionCount >= this.currentMissionGoal) {
+                // 出現回家按鈕
+                document.getElementById('btn-return').style.display = 'block';
+                // 只在剛完成時播放一次勝利音效
+                if (this.currentMissionCount === this.currentMissionGoal) sfx.playWin();
+            }
+        } else {
+            // --- 點錯了 ---
+            sfx.playWrong();
+            // 搖晃動畫
+            el.classList.add('shake-anim');
+            setTimeout(() => {
+                el.style.opacity = '0.5'; // 變淡表示不能點了
+                el.style.pointerEvents = 'none';
+            }, 400);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        // 快速補貨機制 (0.1秒就補)
+        setTimeout(() => { if(this.inSpace) this.createOneDebris(); }, 100);
+    }
+
+    spawnParticle(x, y, txt) {
+        const p = document.createElement('div'); p.className = 'particle'; p.innerText = txt;
+        p.style.left = x+'px'; p.style.top = y+'px'; document.body.appendChild(p); setTimeout(()=>p.remove(),600);
+    }
+    
+    failMission() {
+        sfx.playWrong();
+        this.inSpace = false;
+        this.stopAutoRefresh(); // 停止自動刷新
+        document.getElementById('modal-overlay').style.display = 'flex';
+        document.getElementById('m-title').innerText = "任務失敗"; document.getElementById('m-title').style.color = "red";
+        document.getElementById('m-msg').innerText = "氧氣用光了！\n記得要快點找出東西喔！";
+        document.getElementById('m-btn').innerText = "加油，重來一次";
+        document.getElementById('m-btn').onclick = () => { this.oxy = 300; this.returnHome(false); this.closeModal(); };
+    }
+
+    returnHome(success) {
+        this.inSpace = false; 
+        this.stopAutoRefresh(); // 停止自動刷新
+        document.getElementById('scene-space').style.display = 'none'; 
+        document.getElementById('scene-home').style.display = 'flex'; 
+        document.getElementById('mission-hud').style.display = 'none';
+        
+        if (success) {
+            this.missionReady = true; // 開啟升級按鈕
+        }
+        this.updateUI();
+    }
+
+    // ==========================================
+    // 階段二：升級 (圖形化數學)
+    // ==========================================
+
+    startMathUpgrade() {
+        sfx.init();
+        document.getElementById('math-modal').style.display = 'flex';
+        this.generateMathProblem();
+    }
+
+    generateMathProblem() {
+        // 設定題目數字範圍 (結果盡量在 10 以內，方便手指數)
+        let num1, num2;
+        
+        if (this.lvl < 3) {
+            // 簡單模式 (總和 5 以內)
+            num1 = Math.floor(Math.random() * 3) + 1; // 1~3
+            num2 = Math.floor(Math.random() * 2) + 1; // 1~2
+        } else {
+            // 進階模式 (總和 9 以內)
+            num1 = Math.floor(Math.random() * 5) + 1;
+            num2 = Math.floor(Math.random() * 4) + 1;
+        }
+
+        let answer = num1 + num2;
+        let itemIcon = DATA[this.lvl].wIcon; // 使用該等級的武器圖示來數數
+
+        // 繪製圖形化題目
+        const visualArea = document.getElementById('math-visual-area');
+        let html = '';
+        // 畫第一堆
+        for(let i=0; i<num1; i++) html += `<span>${itemIcon}</span>`;
+        // 加號
+        html += `<span class="math-operator">+</span>`;
+        // 畫第二堆
+        for(let i=0; i<num2; i++) html += `<span>${itemIcon}</span>`;
+        // 等號
+        html += `<span class="math-operator">=</span>`;
+        // 問號
+        html += `<span>❓</span>`;
+        visualArea.innerHTML = html;
+
+        // 產生選項 (一個正確，兩個錯誤)
+        let options = [answer];
+        while(options.length < 3) {
+            // 產生鄰近的錯誤答案 (例如答案是4，錯誤選項可能是3或5)
+            let fake = answer + Math.floor(Math.random() * 5) - 2; 
+            if (fake > 0 && !options.includes(fake)) options.push(fake);
+        }
+        // 打亂選項順序
+        options.sort(() => Math.random() - 0.5);
+
+        const btnArea = document.getElementById('math-options-area');
+        btnArea.innerHTML = '';
+        options.forEach(opt => {
+            let btn = document.createElement('button');
+            btn.className = 'btn-math';
+            btn.innerText = opt;
+            btn.onclick = () => this.checkMathAnswer(btn, opt, answer);
+            btnArea.appendChild(btn);
+        });
+    }
+
+    checkMathAnswer(btn, val, ans) {
+        if (val === ans) {
+            // --- 答對 ---
+            btn.classList.add('correct');
+            sfx.playCollect();
+            setTimeout(() => {
+                document.getElementById('math-modal').style.display = 'none';
+                this.triggerCombat(); // 進入戰鬥獎勵畫面
+            }, 800);
+        } else {
+            // --- 答錯 ---
+            btn.classList.add('wrong');
+            sfx.playWrong();
+            // 不關閉視窗，讓小朋友重選
+        }
+    }
+
+    // ==========================================
+    // 階段三：戰鬥獎勵 (自動化)
+    // ==========================================
+
+    triggerCombat() {
+        if(this.lvl >= 9) return;
+        this.setupCombatScene(false);
+    }
+
+    startBoss() {
+        this.setupCombatScene(true);
+    }
+
+    setupCombatScene(isBoss) {
+        sfx.playLaser(); // 警報聲
+        document.getElementById('scene-home').style.display = 'none';
+        document.getElementById('scene-combat').style.display = 'flex';
+        
+        const d = DATA[this.lvl];
+        const enemy = document.getElementById('enemy-unit');
+        const turret = document.getElementById('player-turret');
+        const effects = document.getElementById('combat-effects');
+        effects.innerHTML = '';
+
+        this.isCombat = true;
+        this.bossMode = isBoss;
+        
+        if (isBoss) {
+            enemy.innerHTML = ''; enemy.className = 'boss-smiling'; enemy.style.fontSize = '';
+            enemy.innerHTML = `<div class="boss-face"><div class="eye l"></div><div class="eye r"></div><div class="mouth"></div></div>`;
+            turret.innerText = "☢️";
+            document.getElementById('nuke-btn').style.display = 'block';
+            this.enemyMaxHp = 20000;
+        } else {
+            enemy.innerHTML = d.aIcon; enemy.className = ''; enemy.style.fontSize = '8rem';
+            turret.innerText = d.wIcon;
+            document.getElementById('nuke-btn').style.display = 'none';
+            this.enemyMaxHp = 100; // 戰鬥簡單化，讓重點在前面的數學
+        }
+        
+        this.enemyHp = this.enemyMaxHp;
+        this.updateEnemyHp();
+
+        // 自動攻擊與敵人移動
+        this.combatLoopId = setInterval(() => {
+             if(this.isCombat) {
+                this.turretFire();
+                // 敵人稍微動一下增加活潑感
+                if(!this.bossMode && Math.random()>0.7) {
+                    enemy.style.left = (50 + Math.random()*20 - 10) + '%';
+                }
+             }
+        }, 1200);
+    }
+
+    turretFire() {
+        sfx.playLaser();
+        const turret = document.getElementById('player-turret');
+        const enemy = document.getElementById('enemy-unit');
+        const effects = document.getElementById('combat-effects');
+
+        // 簡單的雷射動畫
+        const laser = document.createElement('div'); laser.className = 'player-laser';
+        // 簡化計算，直接從中間發射
+        laser.style.height = '300px'; laser.style.left = '50%'; laser.style.bottom = '100px';
+        effects.appendChild(laser); setTimeout(() => laser.remove(), 100);
+
+        // 砲塔震動
+        turret.style.transform = "translateX(-50%) translateY(10px)";
+        setTimeout(()=>turret.style.transform="translateX(-50%) translateY(0)", 100);
+
+        this.damageEnemy(34); // 約 3-4 槍打敗敵人，節奏明快
+    }
+
+    hitEnemy() {
+        this.damageEnemy(10); // 點擊也可以幫忙扣血
+        sfx.playLaser();
+    }
+
+    damageEnemy(val) {
+        this.enemyHp -= val; this.updateEnemyHp();
+        const e = document.getElementById('enemy-unit');
+        
+        // 受傷閃爍
+        e.style.filter = "brightness(3) sepia(1) hue-rotate(-50deg)";
+        e.style.transform = "translateX(-50%) scale(0.9)";
+        
+        setTimeout(() => {
+            e.style.filter = "drop-shadow(0 0 20px red)";
+            e.style.transform = "translateX(-50%) scale(1)";
+        }, 100);
+
+        if(this.enemyHp <= 0) { 
+            this.isCombat = false;
+            clearInterval(this.combatLoopId);
+            
+            if (this.bossMode) { this.enemyHp = 1; this.updateEnemyHp(); } 
+            else { this.winCombat(); }
+        }
+    }
+
+    updateEnemyHp() { document.getElementById('enemy-hp').style.width = Math.max(0, (this.enemyHp/this.enemyMaxHp)*100)+'%'; }
+
+    winCombat() {
+        sfx.playWin();
+        this.spawnConfetti();
+        
+        document.getElementById('scene-combat').style.display = 'none'; document.getElementById('scene-home').style.display = 'flex';
+        
+        this.lvl++; 
+        this.missionReady = false; // 重置任務狀態
+        this.oxy = 300;
+        this.renderHome(); this.updateUI();
+        
+        document.getElementById('modal-overlay').style.display = 'flex';
+        document.getElementById('m-title').innerText = "升級成功！"; document.getElementById('m-title').style.color = "#00d2ff";
+        document.getElementById('m-msg').innerText = `飛碟變成了：${DATA[this.lvl].name}\n氧氣補滿了！準備下一個任務吧！`;
+        document.getElementById('m-btn').innerText = "好！"; document.getElementById('m-btn').onclick = () => this.closeModal();
+    }
+
+    spawnConfetti() {
+        for(let i=0; i<60; i++) {
+            const c = document.createElement('div');
+            c.className = 'confetti';
+            c.style.backgroundColor = `hsl(${Math.random()*360}, 100%, 50%)`;
+            c.style.left = Math.random()*100 + '%';
+            c.style.animationDuration = (1 + Math.random()*2) + 's';
+            c.style.top = -20 + 'px';
+            document.body.appendChild(c);
+            setTimeout(() => c.remove(), 3000);
+        }
+    }
+
+    fireNuke() {
+        this.isCombat = false;
+        clearInterval(this.combatLoopId);
+        document.getElementById('nuke-flash').style.display = 'block';
+        setTimeout(() => {
+            sfx.playWin();
+            this.spawnConfetti();
+            document.getElementById('scene-combat').style.display = 'none'; document.getElementById('nuke-flash').style.display = 'none';
+            document.getElementById('modal-overlay').style.display = 'flex';
+            document.getElementById('m-title').innerText = "宇宙制霸！"; document.getElementById('m-title').style.color = "gold";
+            document.getElementById('m-msg').innerText = "你太厲害了！\n現在你是全宇宙最強的數學大師！";
+            document.getElementById('m-btn').innerText = "再玩一次"; 
+            document.getElementById('m-btn').onclick = () => {
+                this.resetState(); this.createStars(); this.updateUI(); this.renderHome(); this.closeModal();
+            };
+        }, 2000);
+    }
+    
+    closeModal() { document.getElementById('modal-overlay').style.display = 'none'; }
+}
+
+// 啟動遊戲
+const game = new Game();
+</script>
+</body>
+</html>
